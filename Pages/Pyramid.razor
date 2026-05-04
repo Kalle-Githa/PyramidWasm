@@ -1,0 +1,181 @@
+@page "/"
+
+<PageTitle>Pyramid Planner</PageTitle>
+
+<div class="pyramid-page">
+
+    <div class="content-grid">
+        <!-- INPUT PANEL -->
+        <div id="section-settings" class="card input-card">
+            <div class="card-header">
+                <h2>Settings</h2>
+                <div class="mode-toggle">
+                    <button class="toggle-btn @(!isAmountMode && !isShort ? "active" : "")" @onclick="() => SetMode(false)">
+                        📈 Long
+                    </button>
+                    <button class="toggle-btn @(!isAmountMode && isShort ? "active short" : "")" @onclick="() => SetMode(true)">
+                        📉 Short
+                    </button>
+                    <button class="toggle-btn @(isAmountMode ? "active amount" : "")" @onclick="SetAmountMode">
+                        💰 Amount
+                    </button>
+                </div>
+            </div>
+
+            <div class="card-body">
+                <div class="form-group">
+                    <label>Start Price</label>
+                    <input type="number" step="0.01" @bind="startPrice" @bind:event="oninput" />
+                    <span class="hint">@(isShort ? "Där du börjar shorta" : "Där du börjar köpa")</span>
+                </div>
+
+                <div class="form-group">
+                    <label>End Price</label>
+                    <input type="number" step="0.01" @bind="endPrice" @bind:event="oninput" />
+                    <span class="hint">@(isShort ? "Du säljer upp till denna nivå" : "Du köper ner till denna nivå")</span>
+                </div>
+
+                @if (!isAmountMode)
+                {
+                    <div class="form-group">
+                        <label>Stop Price</label>
+                        <input type="number" step="0.01" @bind="stopPrice" @bind:event="oninput" />
+                        <span class="hint">@(isShort ? "Stop-loss ovanför endPrice" : "Stop-loss under endPrice")</span>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Risk Amount</label>
+                        <input type="number" step="0.01" @bind="riskAmount" @bind:event="oninput" />
+                        <span class="hint">Max belopp du riskerar förlora</span>
+                    </div>
+                }
+                else
+                {
+                    <div class="form-group">
+                        <label>Amount (USDT)</label>
+                        <input type="number" step="1" @bind="totalAmount" @bind:event="oninput" />
+                        <span class="hint">Totalt belopp att investera</span>
+                    </div>
+                }
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Orders</label>
+                        <input type="number" step="1" min="1" @bind="orders" @bind:event="oninput" />
+                        <span class="hint">Antal ordrar</span>
+                    </div>
+                    <div class="form-group">
+                        <label>R (geometri)</label>
+                        <input type="number" step="0.01" min="1.01" @bind="rFactor" @bind:event="oninput" />
+                        <span class="hint">1.05 mild · 1.15 standard · 1.20+ aggressiv</span>
+                    </div>
+                </div>
+
+                <button class="btn-generate" @onclick="Generate">
+                    Generate plan
+                </button>
+
+                @if (!string.IsNullOrWhiteSpace(error))
+                {
+                    <div class="error-box">@error</div>
+                }
+            </div>
+        </div>
+
+        <!-- RESULT PANEL -->
+        @if (result is not null)
+        {
+            <div id="section-result" class="card result-card">
+                <div class="card-header">
+                    <h2>Result</h2>
+                    <span class="mode-badge @(resultIsAmount ? "amount" : resultIsShort ? "short" : "long")">
+                        @(resultIsAmount ? "AMOUNT" : resultIsShort ? "SHORT" : "LONG")
+                    </span>
+                </div>
+
+                <div class="card-body">
+                    <div class="summary-row">
+                        <div class="summary-card">
+                            <span class="summary-label">Total Position (fiat)</span>
+                            <span class="summary-value">@result.TotalPosition.ToString("N2")</span>
+                        </div>
+                        <div class="summary-card">
+                            <span class="summary-label">Avg Entry</span>
+                            <span class="summary-value">@result.AvgEntry.ToString("N2")</span>
+                        </div>
+                        <div class="summary-card">
+                            <span class="summary-label">Till SL</span>
+                            <span class="summary-value">@result.TillSL.ToString("N2")%</span>
+                        </div>
+                    </div>
+
+                    @if (!resultIsAmount)
+                    {
+                        <div class="risk-check">
+                            Risk check: <strong>@result.RiskCheck.ToString("N2")</strong>
+                            <span class="risk-note">(avrundningar kan skilja lite)</span>
+                        </div>
+                    }
+
+                    <div class="table-wrapper">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th class="text-end">Price</th>
+                                    <th class="text-end">Size (Fiat)</th>
+                                    <th class="text-end">Quantity</th>
+                                    <th class="text-end">% from total</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var o in result.Orders)
+                                {
+                                    <tr>
+                                        <td>@o.Index</td>
+                                        <td class="text-end">@o.Price.ToString("N2")</td>
+                                        <td class="text-end">@o.SizeFiat.ToString("N2")</td>
+                                        <td class="text-end">@o.Quantity.ToString("N6")</td>
+                                        <td class="text-end">@((o.SizeFiat / result.TotalPosition * 100).ToString("N1"))%</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="chart-section">
+                        <h3>Orderfördelning</h3>
+                        <div class="chart-container">
+                            <canvas id="pyramidChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- MOBILE BOTTOM NAV -->
+    <nav class="mobile-bottom-nav">
+        <button class="nav-item @(activeSection == "settings" ? "active" : "")" @onclick='() => ScrollTo("section-settings")'>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+                <circle cx="12" cy="12" r="3" />
+            </svg>
+            <span>Settings</span>
+        </button>
+        <button class="nav-item" @onclick="NewCalculation">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10" />
+                <path d="M12 8v8M8 12h8" />
+            </svg>
+            <span>New Plan</span>
+        </button>
+        <button class="nav-item @(activeSection == "result" ? "active" : "")" @onclick='() => ScrollTo("section-result")'>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M3 3v18h18" />
+                <path d="M7 16l4-8 4 4 5-6" />
+            </svg>
+            <span>Result</span>
+        </button>
+    </nav>
+</div>

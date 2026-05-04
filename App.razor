@@ -1,0 +1,15 @@
+<Router AppAssembly="typeof(App).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)" />
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <PageTitle>Sidan hittades inte</PageTitle>
+        <LayoutView Layout="typeof(Layout.MainLayout)">
+            <div class="container text-center py-5">
+                <h1>404</h1>
+                <p>Sidan du söker finns inte.</p>
+            </div>
+        </LayoutView>
+    </NotFound>
+</Router>
